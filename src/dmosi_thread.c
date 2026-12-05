@@ -65,6 +65,7 @@ struct dmosi_thread {
     size_t stack_size;                /**< Requested stack size in bytes (0 if unknown) */
     char* name;                       /**< Thread name (owned copy) */
     int priority;                     /**< Requested priority (metadata only - see note below) */
+    int error_number;                 /**< errno of the thread (see dmosi_thread_get_errno_ptr) */
     struct dmosi_thread* next;        /**< Intrusive link for the global thread registry */
     struct dmosi_thread_exit_callback* exit_callbacks; /**< Registered exit callbacks (singly-linked) */
 };
@@ -193,6 +194,7 @@ static struct dmosi_thread* thread_new(pthread_t handle, dmosi_thread_entry_t en
     thread->stack_size = stack_size;
     thread->priority = priority;
     thread->name = (name != NULL) ? Dmod_StrDup(name) : NULL;
+    thread->error_number = 0;
     thread->next = NULL;
     thread->exit_callbacks = NULL;
 
@@ -463,6 +465,21 @@ DMOD_INPUT_API_DECLARATION( dmosi, 1.0, void, _thread_sleep, (uint32_t ms) )
         // Interrupted by a signal: nanosleep() already updated ts with the
         // remaining time, just resume sleeping.
     }
+}
+
+/** errno of whatever is not a thread of the system (see dmosi_thread_get_errno_ptr) */
+static int g_shared_error_number = 0;
+
+DMOD_INPUT_API_DECLARATION( dmosi, 1.0, int*, _thread_get_errno_ptr, (dmosi_thread_t thread) )
+{
+    if (thread == NULL) {
+        thread = dmosi_thread_current();
+        if (thread == NULL) {
+            return &g_shared_error_number;
+        }
+    }
+
+    return &thread->error_number;
 }
 
 DMOD_INPUT_API_DECLARATION( dmosi, 1.0, const char*, _thread_get_name, (dmosi_thread_t thread) )
