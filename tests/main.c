@@ -260,6 +260,42 @@ static void pausing_thread_entry( void * arg )
     g_thread_ran = true;
 }
 
+static volatile int g_errno_thread_start = -1;
+static volatile int g_errno_thread_after = -1;
+
+static void errno_thread_entry( void * arg )
+{
+    (void)arg;
+    int * mine = dmosi_thread_get_errno_ptr( NULL );
+    g_errno_thread_start = *mine;       /* a new thread starts with 0, whatever the creator has set */
+    *mine = 77;
+    dmosi_thread_sleep( 20 );
+    g_errno_thread_after = *dmosi_thread_get_errno_ptr( NULL );
+}
+
+static void test_thread_errno( void )
+{
+    int * mine = dmosi_thread_get_errno_ptr( NULL );
+    TEST_ASSERT( mine != NULL, "Get errno pointer of the current thread" );
+    TEST_ASSERT( mine == dmosi_thread_get_errno_ptr( dmosi_thread_current() ),
+                 "errno pointer of NULL is the one of the current thread" );
+    TEST_ASSERT( mine == dmosi_thread_get_errno_ptr( NULL ),
+                 "errno pointer is stable" );
+
+    *mine = 12;
+    g_errno_thread_start = -1;
+    g_errno_thread_after = -1;
+    dmosi_thread_t t = dmosi_thread_create( errno_thread_entry, NULL, 1, 65536, "errno_t", NULL );
+    TEST_ASSERT( t != NULL, "Create thread for the errno test" );
+    TEST_ASSERT( dmosi_thread_join( t ) == 0, "Join the errno thread" );
+    TEST_ASSERT( g_errno_thread_start == 0, "A new thread starts with errno 0" );
+    TEST_ASSERT( g_errno_thread_after == 77, "A thread keeps its errno" );
+    TEST_ASSERT( *mine == 12, "The errno of another thread is not touched" );
+    TEST_ASSERT( dmosi_thread_get_errno_ptr( t ) != mine, "Each thread has an errno of its own" );
+    dmosi_thread_destroy( t );
+    *mine = 0;
+}
+
 static void test_thread( void )
 {
     printf( "\n=== Testing thread ===\n" );
@@ -540,6 +576,7 @@ int main( void )
     test_queue();
     test_timer();
     test_thread();
+    test_thread_errno();
     test_tick_count();
     test_rand();
     test_is_started();
